@@ -1,0 +1,69 @@
+.DEFAULT_GOAL := help
+PY ?= $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
+NPM ?= npm
+
+help:
+	@echo "make venv        create .venv and install core + dev deps"
+	@echo "make install     install core deps into the current interpreter"
+	@echo "make install-all install core + embedding deps (torch, ~2 GB)"
+	@echo "make init        apply the SQLite schema"
+	@echo "make ui          build the React UI into frontend/dist"
+	@echo "make dev-ui      run the Vite dev server on :5173 (proxies /api)"
+	@echo "make test        run tests"
+	@echo "make lint        ruff check"
+	@echo "make api         serve the API + built UI on :8000"
+	@echo "make seed        seed (KIND=channel|video VALUE=...)"
+	@echo "make crawl       crawl (PAGES=50)"
+	@echo "make embed       drain the embedding queue"
+	@echo "make refresh     poll RSS once"
+	@echo "make stats       print counts"
+	@echo "make search Q='kant ethics'"
+
+venv:
+	python3 -m venv .venv
+	.venv/bin/python -m pip install -U pip
+	.venv/bin/python -m pip install -e ".[dev]"
+
+install:
+	$(PY) -m pip install -e .
+
+install-all:
+	$(PY) -m pip install -e ".[embed]"
+
+init:
+	$(PY) -m app.cli init-db
+
+ui:
+	cd frontend && $(NPM) install --no-fund --no-audit && $(NPM) run build
+
+dev-ui:
+	cd frontend && $(NPM) run dev
+
+test:
+	$(PY) -m pytest -q
+
+lint:
+	$(PY) -m ruff check app tests
+
+api:
+	$(PY) -m uvicorn app.api.main:app --host 127.0.0.1 --port 8000
+
+seed:
+	$(PY) -m app.cli seed --kind $(or $(KIND),channel) --value $(VALUE)
+
+crawl:
+	$(PY) -m app.cli crawl --max-pages $(or $(PAGES),50)
+
+embed:
+	$(PY) -m app.cli embed
+
+refresh:
+	$(PY) -m app.cli refresh
+
+stats:
+	$(PY) -m app.cli stats
+
+search:
+	$(PY) -m app.cli search "$(Q)"
+
+.PHONY: help venv install install-all init ui dev-ui test lint api seed crawl embed refresh stats search

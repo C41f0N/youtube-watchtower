@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "youtube-watchtower"
+version = "0.1.0"
+description = "Multilingual YouTube title index with focused crawling and hybrid retrieval"
+requires-python = ">=3.11"
+# Deliberately short: one database file (SQLite), one HTTP client, one array
+# library. No database daemon, no vector server, no Docker.
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "httpx>=0.27",
+  "aiosqlite>=0.20",
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+embed = [
+  "sentence-transformers>=3.0",
+  "torch>=2.2",
+]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.23",
+  "ruff>=0.4",
+]
+
+[project.scripts]
+watchtower = "app.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
