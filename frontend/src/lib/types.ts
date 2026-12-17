@@ -193,3 +193,52 @@ export type GraphData = {
   edges: GraphEdge[];
   seed_links: GraphSeedLink[];
 };
+
+export type AutoState = {
+  status: "idle" | "running" | "pausing" | "paused" | "error";
+  desired_state: "running" | "paused";
+  setup_complete: boolean;
+  run_id?: number;
+  pages_crawled: number;
+  videos_indexed: number;
+  admitted?: number;
+  rejected?: number;
+  errors?: number;
+  frontier_pending: number;
+  frontier_leased: number;
+  embed_queue: number;
+  embeddings_completed: number;
+  pages_per_minute: number;
+  elapsed_s: number;
+  session_elapsed_s: number;
+  eta_s: number | null;
+  eta_basis?: "target" | "frontier" | null;
+  started_at?: string | null;
+  last_error: string | null;
+  pending_seeds: string[];
+  embed_high_water?: number;
+  indefinite?: boolean;
+  target_pages?: number | null;
+  progress?: Partial<CrawlProgress>;
+};
+
+export type ModelStatus = {
+  state: "missing" | "downloading" | "verifying" | "ready" | "error" | "offline";
+  ready: boolean;
+  root: string;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  speed_bps: number;
+  eta_s: number | null;
+  current_file: string | null;
+  error: string | null;
+  verified_at: number | null;
+};
+
+export type SetupState = {
+  setup_complete: boolean;
+  desired_state: "running" | "paused";
+  model: ModelStatus;
+  auto: AutoState | null;
+};

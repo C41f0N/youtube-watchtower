@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
 import { Network, Radar, Search } from "lucide-react";
 import SearchBar from "./components/SearchBar";
@@ -7,10 +8,20 @@ import ResultList from "./components/ResultList";
 import GraphView from "./components/GraphView";
 import StatsGrid from "./components/StatsGrid";
 import JobsPanel from "./components/JobsPanel";
+import AutoCrawlPanel from "./components/AutoCrawlPanel";
+import SetupScreen from "./components/SetupScreen";
 import SeedForm from "./components/SeedForm";
 import VideoDetailModal from "./components/VideoDetailModal";
-import { fetchJobs, fetchStats, fetchVideo, searchVideos } from "./lib/api";
+import {
+  fetchJobs,
+  fetchSetupState,
+  fetchStats,
+  fetchVideo,
+  onWatchtowerEvent,
+  searchVideos,
+} from "./lib/api";
 import { isoDaysAgo } from "./lib/format";
+import type { AutoState, JobState, ModelStatus, Stats } from "./lib/types";
 import { useUrlQuery } from "./lib/query";
 
 function EmptyState() {
@@ -36,6 +47,52 @@ function EmptyState() {
 
 export default function App() {
   const [query, setQuery] = useUrlQuery();
+  const queryClient = useQueryClient();
+
+  const setup = useQuery({
+    queryKey: ["setup"],
+    queryFn: fetchSetupState,
+    refetchInterval: (q) =>
+      q.state.data && !q.state.data.setup_complete ? 1_500 : false,
+  });
+
+  useEffect(() => {
+    let disposed = false;
+    const unsubscribers: Array<() => void> = [];
+    const subscribe = async () => {
+      const jobsOff = await onWatchtowerEvent<JobState>("jobs", (jobs) =>
+        queryClient.setQueryData(["jobs"], jobs),
+      );
+      if (disposed) jobsOff();
+      else unsubscribers.push(jobsOff);
+
+      const autoOff = await onWatchtowerEvent<AutoState>("auto", (auto) =>
+        queryClient.setQueryData(["auto"], auto),
+      );
+      if (disposed) autoOff();
+      else unsubscribers.push(autoOff);
+
+      const modelOff = await onWatchtowerEvent<ModelStatus>("model", (model) => {
+        queryClient.setQueryData(["model"], model);
+        queryClient.setQueryData(["setup"], (old: typeof setup.data | undefined) =>
+          old ? { ...old, model } : old,
+        );
+      });
+      if (disposed) modelOff();
+      else unsubscribers.push(modelOff);
+
+      const statsOff = await onWatchtowerEvent<Stats>("stats", (live) =>
+        queryClient.setQueryData(["stats"], live),
+      );
+      if (disposed) statsOff();
+      else unsubscribers.push(statsOff);
+    };
+    void subscribe();
+    return () => {
+      disposed = true;
+      for (const off of unsubscribers) off();
+    };
+  }, [queryClient]);
 
   const stats = useQuery({
     queryKey: ["stats"],
@@ -72,6 +129,18 @@ export default function App() {
     placeholderData: keepPreviousData,
   });
 
+  if (setup.isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="font-mono text-xs text-neutral-600">opening watchtower…</p>
+      </div>
+    );
+  }
+
+  if (setup.data && (!setup.data.setup_complete || !setup.data.model.ready)) {
+    return <SetupScreen />;
+  }
+
   return (
     <div className="min-h-screen">
       <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-6 lg:flex-row lg:px-8">
@@ -85,9 +154,10 @@ export default function App() {
             </span>
           </div>
 
+          <AutoCrawlPanel />
           <StatsGrid stats={stats.data} loading={stats.isFetching} />
-          <JobsPanel jobs={jobs.data} />
           <SeedForm />
+          <JobsPanel jobs={jobs.data} />
 
           <p className="px-1 text-[10px] leading-relaxed text-neutral-600">
             Single user, one machine, CPU only. Scraping YouTube breaks its terms

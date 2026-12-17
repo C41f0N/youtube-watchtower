@@ -26,6 +26,8 @@ export default function SeedForm() {
       setValue("");
       queryClient.invalidateQueries({ queryKey: ["stats"] });
       queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["auto"] });
+      queryClient.invalidateQueries({ queryKey: ["seeds"] });
     },
   });
 
@@ -122,8 +124,11 @@ export default function SeedForm() {
       {seed.isSuccess && (
         <p className="mt-2 text-[11px] text-emerald-300">
           {seed.data.reused ? "seed reused" : "seed created"} ·{" "}
-          {seed.data.admitted} queued · {seed.data.indexed} indexed
+          {seed.data.pending_bootstrap
+            ? "bootstrap queued until Auto Crawl runs"
+            : `${seed.data.admitted} queued · ${seed.data.indexed} indexed`}
           {seed.data.channel_only ? " · channel only" : ""}
+          {seed.data.bootstrap_error ? ` · ${seed.data.bootstrap_error}` : ""}
         </p>
       )}
       {seed.isError && (

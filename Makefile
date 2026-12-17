@@ -19,6 +19,10 @@ help:
 	@echo "make refresh-all rehit every recorded channel now"
 	@echo "make stats       print counts"
 	@echo "make search Q='kant ethics'"
+	@echo "make fetch-ort   fetch pinned ONNX Runtime CPU library for this host"
+	@echo "make desktop-dev run the Tauri desktop app in dev mode"
+	@echo "make desktop-build build Tauri desktop bundles"
+	@echo "make desktop-check typecheck frontend + cargo check workspace"
 
 venv:
 	python3 -m venv .venv
@@ -70,4 +74,17 @@ stats:
 search:
 	$(PY) -m app.cli search "$(Q)"
 
-.PHONY: help venv install install-all init ui dev-ui test lint api seed crawl embed refresh refresh-all stats search
+fetch-ort:
+	python3 scripts/fetch-ort.py
+
+desktop-dev: fetch-ort
+	npx --prefix frontend tauri dev
+
+desktop-build: fetch-ort
+	npx --prefix frontend tauri build
+
+desktop-check:
+	npm --prefix frontend run typecheck
+	cargo check --workspace
+
+.PHONY: help venv install install-all init ui dev-ui test lint api seed crawl embed refresh refresh-all stats search fetch-ort desktop-dev desktop-build desktop-check

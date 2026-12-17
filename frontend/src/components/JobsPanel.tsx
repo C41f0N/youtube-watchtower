@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadCloud, Loader2, Play, RefreshCw, Square } from "lucide-react";
-import { cancelJob, startJob } from "../lib/api";
+import { cancelJob, fetchAutoStatus, startJob } from "../lib/api";
 import { formatCount, formatEta, formatRate } from "../lib/format";
 import type { CrawlProgress, JobState } from "../lib/types";
 
@@ -90,6 +90,13 @@ export default function JobsPanel({ jobs }: Props) {
   const [allChannels, setAllChannels] = useState(false);
   const queryClient = useQueryClient();
 
+  const auto = useQuery({
+    queryKey: ["auto"],
+    queryFn: fetchAutoStatus,
+    refetchInterval: 2_000,
+  });
+  const autoActive =
+    auto.data?.status === "running" || auto.data?.status === "pausing";
   const active = jobs?.active ?? (jobs?.current ? [jobs.current] : []);
   const running = new Set(active.map((job) => job.name));
   const last = jobs?.last;
@@ -120,12 +127,12 @@ export default function JobsPanel({ jobs }: Props) {
   const error = start.error ?? cancel.error;
 
   return (
-    <section className="panel p-3">
-      <h2 className="mb-2 text-xs font-semibold tracking-wide text-neutral-300 uppercase">
-        Pipeline
-      </h2>
+    <details className="panel p-3">
+      <summary className="cursor-pointer text-xs font-semibold tracking-wide text-neutral-400 uppercase select-none">
+        Advanced jobs
+      </summary>
 
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="mt-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="flex items-center gap-2">
           <label htmlFor="crawl-pages" className="text-[11px] text-neutral-500">
             pages
@@ -176,14 +183,14 @@ export default function JobsPanel({ jobs }: Props) {
       <div className="grid grid-cols-3 gap-1.5">
         <button
           className={buttonClass}
-          disabled={running.has("crawl")}
+          disabled={running.has("crawl") || autoActive}
           onClick={() => start.mutate("crawl")}
         >
           <Play className="size-3" /> {indefinite ? "crawl ∞" : "crawl"}
         </button>
         <button
           className={buttonClass}
-          disabled={running.has("embed")}
+          disabled={running.has("embed") || autoActive}
           onClick={() => start.mutate("embed")}
         >
           <DownloadCloud className="size-3" /> embed
@@ -196,6 +203,12 @@ export default function JobsPanel({ jobs }: Props) {
           <RefreshCw className="size-3" /> rss
         </button>
       </div>
+
+      {autoActive && (
+        <p className="mt-2 text-[10px] leading-relaxed text-neutral-500">
+          Auto Crawl is running. Pause it before starting manual crawl or embed jobs.
+        </p>
+      )}
 
       {error && (
         <p className="mt-2 text-[11px] text-red-300">
@@ -270,10 +283,9 @@ export default function JobsPanel({ jobs }: Props) {
       )}
 
       <p className="mt-2 text-[10px] leading-relaxed text-neutral-600">
-        Crawl and embed run side by side. Long crawls belong in a terminal:{" "}
-        <code className="text-neutral-500">watchtower crawl --max-pages 500</code>{" "}
-        or <code className="text-neutral-500">--indefinite</code>
+        Manual one-shot jobs for debugging. Auto Crawl is the primary pipeline
+        and blocks manual crawl/embed while it is running.
       </p>
-    </section>
+    </details>
   );
 }

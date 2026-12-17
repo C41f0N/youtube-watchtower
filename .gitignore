@@ -9,3 +9,13 @@ data/
 frontend/node_modules/
 frontend/dist/
 frontend/*.tsbuildinfo
+
+# Fetched per-platform ONNX Runtime binaries (run scripts/fetch-ort.py)
+src-tauri/resources/ort/*.so
+src-tauri/resources/ort/*.so.*
+src-tauri/resources/ort/*.dylib
+src-tauri/resources/ort/*.dll
+
+# Rust / Tauri generated artifacts
+/target/
+/src-tauri/gen/schemas/

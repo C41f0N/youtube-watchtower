@@ -118,10 +118,10 @@ async def test_migrate_adds_channel_only_to_existing_db(tmp_path):
         await db.apply_schema((SQLITE_DIR / "001_init.sql").read_text())
         assert await db.user_version() == 1
 
-        assert await migrate(db) == [2]
+        assert await migrate(db) == [2, 3, 4]
         columns = [row["name"] for row in await db.fetch("PRAGMA table_info(seeds)")]
         assert "channel_only" in columns
-        assert await db.user_version() == 2
+        assert await db.user_version() == 4
         # Idempotent second pass.
         assert await migrate(db) == []
     finally:

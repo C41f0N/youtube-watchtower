@@ -4,6 +4,11 @@ A multilingual YouTube title index that crawls itself. Start from a channel or a
 video, follow the recommendation graph, and accumulate a semantic, searchable
 index of videos from the same domain.
 
+Ships as a native **Tauri v2 + Rust desktop app** (Windows, macOS, Linux) with a
+first-run model download and unified **Auto Crawl** mode. The original
+Python/FastAPI app remains runnable for compatibility and development. Both use
+the same SQLite database and on-disk vector format.
+
 No stored thumbnails (the UI hot-links YouTube's image CDN), no official API
 key, no GPU. Single user, one machine, one SQLite file, no Docker.
 
@@ -13,16 +18,18 @@ key, no GPU. Single user, one machine, one SQLite file, no Docker.
 
 | Layer | Choice |
 |---|---|
-| System of record | **SQLite** (WAL, one file, `data/watchtower.db`) |
-| Lexical search | **FTS5** trigram tokenizer + Python trigram containment scoring |
-| Vector search | **int8 vectors in the same SQLite file**, scanned in-process with numpy |
-| Backend | **FastAPI** (`uvicorn`) |
+| Desktop shell | **Tauri v2 + Rust**, React UI via Tauri IPC/events (HTTP fallback for dev) |
+| System of record | **SQLite** (WAL, one file, `watchtower.db`) |
+| Lexical search | **FTS5** trigram tokenizer + trigram containment scoring |
+| Vector search | **int8 vectors in the same SQLite file**, scanned in-process |
+| Embeddings | ONNX int8 `gte-multilingual-base` (512d), downloaded on first run and SHA-256 verified |
+| Legacy backend | **FastAPI** (`uvicorn`), kept runnable during migration |
 | Frontend | **React 19 + TypeScript + Tailwind v4** (Vite, built to `frontend/dist`) |
 | Services to run | none |
 
-Design rationale lives in `PLAN.md` (written for the Postgres/Qdrant version;
-storage and retrieval-layer differences are documented below and in each
-module's docstring).
+Design rationale lives in `PLAN.md` and `TAURI_PLAN.md`; desktop build,
+packaging, data paths, and troubleshooting details live in
+[`docs/DESKTOP.md`](docs/DESKTOP.md).
 
 ## What this is
 
@@ -37,14 +44,56 @@ module's docstring).
 
 ## Requirements
 
-- Python 3.11+
-- Node 18+ (only to build the UI; `make ui` does it once)
+- Desktop app: Rust stable, Node 18+, Tauri v2 system prerequisites for your OS
+  (WebView2, WKWebView, or WebKitGTK 4.1 + librsvg), and optionally Python 3 to
+  run `scripts/fetch-ort.py` / the legacy server
+- Legacy Python app: Python 3.11+
 - Optional: `yt-dlp` on `PATH` for full channel back-catalogs
-- Optional: `pip install -e ".[embed]"` for real multilingual embeddings
-  (ONNX Runtime + int8 `gte-multilingual-base`, ~340 MB weights fetched on first
-  use; `.[embed-st]` keeps the legacy sentence-transformers/torch path)
+- Optional: `pip install -e ".[embed]"` for the legacy Python ONNX path
 
-## Quickstart
+## Quickstart (desktop)
+
+```bash
+npm --prefix frontend install
+python3 scripts/fetch-ort.py   # pinned ONNX Runtime CPU library for this host
+npx --prefix frontend tauri dev    # or: npx --prefix frontend tauri build
+```
+
+On first launch the app downloads and verifies the embedding model (~357 MB,
+never bundled into the installer), asks for an initial channel/video seed, then
+opens the main UI and optionally starts Auto Crawl. `make desktop-dev` and
+`make desktop-build` wrap the commands above.
+
+### Desktop features at a glance
+
+- **Model setup**: resumable `.part`/`Range` downloader, pinned SHA-256
+  manifest, mirror fallback (Hugging Face default), progress/speed/ETA,
+  cancel/retry, and offline local-folder import.
+- **Auto Crawl**: indefinite crawl + concurrent embedding loops with
+  Start/Pause/Resume. Pause returns leased frontier rows and claimed embedding
+  rows without losing completed work; seeds added while paused queue until
+  Resume, seeds added while running bootstrap immediately. Desired state and
+  pending seeds persist across restarts; crash recovery reclaims stale
+  leases/claims. Manual crawl/embed jobs are mutually exclusive with Auto Crawl.
+- **Paths**: Windows `%APPDATA%/Watchtower/`, macOS
+  `~/Library/Application Support/Watchtower/`, Linux
+  `~/.local/share/watchtower/`. DB is `watchtower.db`; model cache is
+  `models/gte-multilingual-base/`. Override with `WATCHTOWER_DATA_DIR`,
+  `WATCHTOWER_DB_PATH`, or `WATCHTOWER_MODEL_DIR`.
+- **Missing/corrupt model**: routes back to setup. Existing setup-complete
+  databases get the model repair step and restore their persisted Auto Crawl
+  desired state.
+- **Backup**: `sqlite3 <path>/watchtower.db "VACUUM INTO 'backup.db';"` (or
+  copy the DB with its `-wal`/`-shm` while closed). The model cache is
+  re-downloadable.
+- **Legacy Python app**: still runnable with `./run.sh`; both runtimes share
+  the SQLite schema/vector format and migrations `001`–`004`.
+- **ONNX Runtime packaging**: `ort` uses dynamic loading; bundle the compatible
+  CPU library from `scripts/fetch-ort.py` in `src-tauri/resources/ort/`. See
+  [`docs/DESKTOP.md`](docs/DESKTOP.md) for platform names, runtime discovery
+  order, parity notes, and troubleshooting.
+
+## Quickstart (legacy Python app)
 
 ```bash
 ./run.sh                      # bootstrap everything, serve on http://127.0.0.1:8000
@@ -132,13 +181,18 @@ One file, no server, no daemon. The interesting decisions:
   mirrored into three numpy arrays and scanned chunk-wise with BLAS. No vector
   database, no ANN server. See `app/index/vectors.py` for the scale table:
   comfortable to ~1M vectors (~150 ms/query), degrades past ~5M.
-- **Migrations**: `PRAGMA user_version`; numbered files in `sql/sqlite/`.
+- **Migrations**: `PRAGMA user_version`; numbered files in `sql/sqlite/`
+  (`001`–`004`, including Auto Crawl persisted state/pending seed options).
 - **Backup**: `VACUUM INTO 'backup.db'` for a consistent hot copy.
 
 Single-user contract: bind `127.0.0.1`, no auth, do not put the file on a
 network filesystem. WAL supports the CLI writing while the API reads.
 
 ## Commands
+
+The CLI below belongs to the legacy Python runtime (`make api` serves the web UI
+and API). Desktop commands are in [Quickstart (desktop)](#quickstart-desktop)
+and `docs/DESKTOP.md`.
 
 | command | what it does |
 |---|---|
