@@ -137,9 +137,19 @@ export function isIsolatedVideo(
   return !connected.has(videoId) && edges.length >= 0;
 }
 
+export function truncateLabel(text: string, max: number): string {
+  // Operate on code points so an emoji/surrogate pair is never split in half,
+  // and replace any already-broken lone surrogate with U+FFFD.
+  const chars = Array.from(text, (ch) => {
+    const code = ch.codePointAt(0) ?? 0;
+    return code >= 0xd800 && code <= 0xdfff ? "\ufffd" : ch;
+  });
+  if (chars.length <= max) return chars.join("");
+  return `${chars.slice(0, max - 1).join("")}…`;
+}
+
 function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 1)}…`;
+  return truncateLabel(text, max);
 }
 
 function channelLabelsFrom(data: GraphData): Map<string, string> {

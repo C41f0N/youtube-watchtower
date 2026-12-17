@@ -14,6 +14,7 @@ import {
   duplicateSeedLabels,
   pairKey,
   STATE_LABELS,
+  truncateLabel,
   type GraphMode,
   type PairRef,
 } from "../lib/graph";
@@ -52,11 +53,6 @@ const STATE_DOT: Record<GraphState, string> = {
 };
 
 const STATE_ORDER: GraphState[] = ["expanded", "queued", "rejected", "untracked"];
-
-function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return `${text.slice(0, max - 1)}…`;
-}
 
 function seedVideoLabel(video: GraphNode): string {
   return video.title || video.id;
@@ -303,7 +299,7 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
     (seedId: string): string => {
       const seed = data?.seeds.find((item) => item.id === seedId);
       if (!seed) return seedId.slice(0, 8);
-      const base = truncate(seed.label, 20);
+      const base = truncateLabel(seed.label, 20);
       if (!duplicateLabels.has(seed.label)) return base;
       const duplicates = data?.seeds.filter((item) => item.label === seed.label) ?? [];
       const index = duplicates.findIndex((item) => item.id === seed.id) + 1;
