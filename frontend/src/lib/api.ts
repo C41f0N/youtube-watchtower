@@ -1,4 +1,5 @@
 import type {
+  GraphData,
   JobState,
   SearchRequest,
   SearchResponse,
@@ -50,6 +51,10 @@ export function fetchStats(): Promise<Stats> {
 
 export function fetchVideo(videoId: string): Promise<VideoDetail> {
   return request<VideoDetail>(`/videos/${encodeURIComponent(videoId)}`);
+}
+
+export function fetchGraph(): Promise<GraphData> {
+  return request<GraphData>("/graph");
 }
 
 export function fetchJobs(): Promise<JobState> {

@@ -418,6 +418,46 @@ def test_search_and_detail_enqueue_missing_upload_dates(client, monkeypatch):
     assert queued == []
 
 
+def test_graph_endpoint_returns_seeds_nodes_edges_and_links(client):
+    assert client.get("/api/graph").json()["stats"]["videos"] == 0
+
+    from app.config import get_settings
+    from app.db import Database
+
+    async def add():
+        db = Database(get_settings().db_path)
+        await db.connect()
+        await db.execute(
+            "INSERT INTO seeds (id, kind, value, status, created_at) VALUES (?, ?, ?, 'active', 1)",
+            ("seed-1", "video", "g1"),
+        )
+        await db.execute(
+            """
+            INSERT INTO videos (
+                video_id, url, title, channel_title, first_seen_at
+            ) VALUES ('g1', 'https://www.youtube.com/watch?v=g1', 'Graph root',
+                      'Graph Channel', 1)
+            """
+        )
+        await db.execute(
+            """
+            INSERT INTO frontier (video_id, seed_id, depth, priority, status, created_at)
+            VALUES ('g1', 'seed-1', 0, 1.0, 'done', 1)
+            """
+        )
+        await db.close()
+
+    import asyncio
+
+    asyncio.run(add())
+    body = client.get("/api/graph").json()
+    assert body["stats"] == {"videos": 1, "edges": 0, "channels": 1, "seeds": 1}
+    assert body["seeds"][0]["roots"] == ["g1"]
+    assert body["nodes"][0]["state"] == "expanded"
+    assert body["nodes"][0]["channel_key"] == "title:Graph Channel"
+    assert body["seed_links"] == []
+
+
 def test_refresh_all_option_is_wired_in_cli_and_api(client, monkeypatch):
     from app.cli import build_parser
 

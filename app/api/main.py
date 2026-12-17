@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -125,6 +126,9 @@ def create_app() -> FastAPI:
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
+    # The graph projection is a few MB of JSON at 10k videos; gzip keeps the
+    # loopback fetch quick without changing the payload shape.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     # --- health ------------------------------------------------------------
 
@@ -351,6 +355,14 @@ def create_app() -> FastAPI:
             (limit,),
         )
         return {"channels": decode_rows(rows)}
+
+    # --- graph --------------------------------------------------------------
+
+    @app.get("/api/graph")
+    async def graph():
+        from app.graph import build_graph
+
+        return await build_graph(state["db"])
 
     # --- stats -------------------------------------------------------------
 

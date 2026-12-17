@@ -8,6 +8,8 @@ export type Query = {
   hideShorts: boolean;
   /** Selected video for the detail view; empty when closed. */
   v: string;
+  /** Main view: hybrid search or the traversed recommendation graph. */
+  view: "search" | "graph";
 };
 
 export const EMPTY_QUERY: Query = {
@@ -17,6 +19,7 @@ export const EMPTY_QUERY: Query = {
   minDuration: 0,
   hideShorts: false,
   v: "",
+  view: "search",
 };
 
 export function parseQuery(params: URLSearchParams): Query {
@@ -27,6 +30,7 @@ export function parseQuery(params: URLSearchParams): Query {
     minDuration: Number(params.get("dur") ?? 0) || 0,
     hideShorts: params.get("shorts") === "0",
     v: params.get("v") ?? "",
+    view: params.get("view") === "graph" ? "graph" : "search",
   };
 }
 
@@ -38,6 +42,7 @@ export function serializeQuery(query: Query): string {
   if (query.minDuration) params.set("dur", String(query.minDuration));
   if (query.hideShorts) params.set("shorts", "0");
   if (query.v) params.set("v", query.v);
+  if (query.view === "graph") params.set("view", "graph");
   return params.toString();
 }
 

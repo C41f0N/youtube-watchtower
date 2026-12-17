@@ -139,3 +139,57 @@ export type SearchRequest = {
   after?: string;
   debug?: boolean;
 };
+
+export type GraphState = "expanded" | "queued" | "rejected" | "untracked";
+
+export type GraphSeed = {
+  id: string;
+  kind: "channel" | "video";
+  value: string;
+  label: string;
+  status: string;
+  channel_only: boolean;
+  roots: string[];
+};
+
+export type GraphNode = {
+  id: string;
+  title: string;
+  channel_key: string;
+  channel_id: string | null;
+  channel_title: string;
+  published_at: string | null;
+  duration_s: number | null;
+  lang: string | null;
+  is_short: boolean;
+  seed_id: string | null;
+  state: GraphState;
+  depth: number | null;
+  reach_seed_ids: string[];
+};
+
+export type GraphEdge = {
+  from: string;
+  to: string;
+  source: string;
+  weight: number;
+};
+
+export type GraphSeedLink = {
+  a: string;
+  b: string;
+  shared: number;
+};
+
+export type GraphData = {
+  stats: {
+    videos: number;
+    edges: number;
+    channels: number;
+    seeds: number;
+  };
+  seeds: GraphSeed[];
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  seed_links: GraphSeedLink[];
+};

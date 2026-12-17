@@ -11,9 +11,12 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.62.0",
+    "graphology": "^0.26.0",
+    "graphology-layout-forceatlas2": "^0.10.1",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "sigma": "^4.1.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

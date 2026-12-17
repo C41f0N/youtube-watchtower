@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Radar } from "lucide-react";
+import { Network, Radar, Search } from "lucide-react";
 import SearchBar from "./components/SearchBar";
 import FilterBar from "./components/FilterBar";
 import ResultList from "./components/ResultList";
+import GraphView from "./components/GraphView";
 import StatsGrid from "./components/StatsGrid";
 import JobsPanel from "./components/JobsPanel";
 import SeedForm from "./components/SeedForm";
@@ -95,30 +96,68 @@ export default function App() {
         </aside>
 
         <main className="min-w-0 flex-1">
-          <div className="space-y-3">
-            <SearchBar
-              initial={query.q}
-              busy={search.isFetching}
-              onSubmit={(q) => setQuery({ ...query, q })}
-            />
-            <FilterBar value={query} onChange={setQuery} />
+          <div className="mb-3 flex items-center gap-1 rounded-lg border border-white/10 bg-ink-900/60 p-0.5 w-fit">
+            <button
+              type="button"
+              aria-pressed={query.view === "search"}
+              onClick={() => setQuery({ ...query, view: "search" })}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-medium transition ${
+                query.view === "search"
+                  ? "bg-white/10 text-neutral-100"
+                  : "text-neutral-500 hover:text-neutral-300"
+              }`}
+            >
+              <Search className="size-3.5" />
+              Search
+            </button>
+            <button
+              type="button"
+              aria-pressed={query.view === "graph"}
+              onClick={() => setQuery({ ...query, view: "graph" })}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[11px] font-medium transition ${
+                query.view === "graph"
+                  ? "bg-white/10 text-neutral-100"
+                  : "text-neutral-500 hover:text-neutral-300"
+              }`}
+            >
+              <Network className="size-3.5" />
+              Graph
+            </button>
           </div>
 
-          {search.isError && (
-            <div className="mt-4 rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-xs text-red-300">
-              {search.error instanceof Error ? search.error.message : "search failed"}
-            </div>
-          )}
-
-          {query.q ? (
-            <ResultList
-              hits={search.data?.results ?? []}
-              debug={search.data?.debug}
-              query={query.q}
-              onSelect={(hit) => setQuery({ ...query, v: hit.video_id })}
+          {query.view === "graph" ? (
+            <GraphView
+              onOpenVideo={(videoId) => setQuery({ ...query, v: videoId })}
+              detail={video.data}
             />
           ) : (
-            <EmptyState />
+            <>
+              <div className="space-y-3">
+                <SearchBar
+                  initial={query.q}
+                  busy={search.isFetching}
+                  onSubmit={(q) => setQuery({ ...query, q })}
+                />
+                <FilterBar value={query} onChange={setQuery} />
+              </div>
+
+              {search.isError && (
+                <div className="mt-4 rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-xs text-red-300">
+                  {search.error instanceof Error ? search.error.message : "search failed"}
+                </div>
+              )}
+
+              {query.q ? (
+                <ResultList
+                  hits={search.data?.results ?? []}
+                  debug={search.data?.debug}
+                  query={query.q}
+                  onSelect={(hit) => setQuery({ ...query, v: hit.video_id })}
+                />
+              ) : (
+                <EmptyState />
+              )}
+            </>
           )}
         </main>
       </div>

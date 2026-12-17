@@ -179,6 +179,7 @@ button; starting a second job of the same kind returns 409.
 - pipeline buttons: crawl N pages, drain embed queue, poll RSS; crawl and embed run side by side (each kind disabled while it is running, each active job has its own **stop** button that cancels only that job and returns its frontier leases immediately); an **all channels** checkbox rehits every recorded channel in the RSS job
 - **crawl ETA**: a running crawl reports pages done / target, pages per minute, progress bar and ETA; a **∞ indefinite** toggle drops the page cap and shows the ETA to drain the current frontier instead (and keeps waiting when it empties)
 - "seed a crawl" form (channel id, `@handle`, or video id), with **Only this channel** for channel seeds — other channels' recommendation candidates are dropped before indexing or frontier admission
+- **graph view** (`?view=graph`, `GET /api/graph`): a WebGL Sigma.js + ForceAtlas2 canvas of the traversed territory, colored by seed origin. Three channel modes — **Videos**, **Videos + channels**, **Channels only** — collapse a channel's videos into one node while preserving inter-channel links. Toggle crawl states (expanded, queued, rejected, untracked), isolated videos, and seed convergence: links between two seeds when both reach the same video through directed recommendation edges. Click videos for the existing detail modal; click channels/seeds for inspectors. Filters hide nodes without relayout; mode changes and **reheat** run the worker layout again. The projection never reads descriptions or vectors.
 
 Dev loop: `make api` in one terminal, `make dev-ui` in another — Vite on `:5173`
 proxies `/api` to `:8000`. No CORS middleware needed.
@@ -194,6 +195,7 @@ the same search.
 | `GET` | `/api/search?q=…` | same, GET form |
 | `GET` | `/api/videos/{id}` | full record incl. generated indexed text |
 | `GET` | `/api/videos` | recent videos, paged |
+| `GET` | `/api/graph` | read-only graph projection: seeds/roots, video nodes, recommendation edges, reachable seed convergence links |
 | `POST` | `/api/seeds` | `{kind, value, backfill_limit, channel_only}` — `channel_only` only valid for `kind=channel` |
 | `GET` | `/api/seeds` | all seeds with frontier counts |
 | `GET` | `/api/seeds/{id}/stats` | frontier histogram + rejection reasons |
@@ -285,6 +287,7 @@ app/
   extractors/   innertube, piped, rss, yt-dlp, router
   index/        embedder, trigram, vectors, reranker, search, embed worker
   repo.py       all SQL
+  graph.py      read-only graph projection for the WebGL view
   storage.py    SQLite value encoding (time, json, gzip, int8/float32)
   db.py         connection, pragmas, transaction/writer lock
 frontend/       React + Tailwind UI (Vite)
@@ -333,4 +336,4 @@ make lint
 Tests cover scoring policy, text extraction, date parsing, RRF, InnerTube
 renderer shapes, the SQLite repo (dedupe, leases, durability, gzip/JSON
 round-trips), trigram scoring, the in-process vector store, and the HTTP
-surface. No network, no external services — 112 tests in under four seconds.
+surface. No network, no external services — 116 tests in under four seconds.
