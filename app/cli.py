@@ -132,8 +132,13 @@ async def cmd_refresh(args: argparse.Namespace) -> int:
     settings, db, store, embedder, _ = await _components()
     try:
         result = await refresh_once(
-            settings, db, store, embedder,
-            limit=args.limit, stale_minutes=args.stale_minutes,
+            settings,
+            db,
+            store,
+            embedder,
+            limit=None if args.all_channels else args.limit,
+            stale_minutes=0 if args.all_channels else args.stale_minutes,
+            all_channels=args.all_channels,
         )
     finally:
         await store.close()
@@ -269,6 +274,12 @@ def build_parser() -> argparse.ArgumentParser:
     refresh = sub.add_parser("refresh", help="poll RSS for new uploads")
     refresh.add_argument("--limit", type=int, default=50)
     refresh.add_argument("--stale-minutes", type=int, default=15)
+    refresh.add_argument(
+        "--all",
+        dest="all_channels",
+        action="store_true",
+        help="rehit every recorded channel now (ignore stale window and limit)",
+    )
 
     search = sub.add_parser("search", help="hybrid search")
     search.add_argument("query")

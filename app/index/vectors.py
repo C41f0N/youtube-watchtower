@@ -225,6 +225,16 @@ class VectorStore:
             self._duration[slot] = row[5] or 0
             self._short[slot] = row[6]
 
+    def set_published(self, video_id: str, published_at: int | None) -> bool:
+        """Patch the in-RAM filter mirror after a lazy upload-date fill."""
+        if not self._loaded:
+            return False
+        slot = self._slot.get(video_id)
+        if slot is None:
+            return False
+        self._published[slot] = int(published_at or 0)
+        return True
+
     async def delete(self, video_ids: Sequence[str]) -> int:
         if not video_ids:
             return 0

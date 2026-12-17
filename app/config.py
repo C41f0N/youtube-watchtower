@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     sqlite_busy_timeout_ms: int = 5000
 
     # Embeddings
-    embed_provider: str = "hashing"  # hashing | sentence-transformers
-    embed_model: str = "Alibaba-NLP/gte-multilingual-base"
+    embed_provider: str = "hashing"  # hashing | onnx | sentence-transformers
+    embed_model: str = "onnx-community/gte-multilingual-base"
     embed_dim: int = 512
     embed_batch: int = 32
     embed_version: int = 1

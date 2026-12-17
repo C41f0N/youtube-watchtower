@@ -355,3 +355,92 @@ def test_fixed_crawl_job_reports_target_progress(client):
     assert last["result"]["pages"] == 0
     assert last["progress"]["target_pages"] == 2
     assert last["progress"]["indefinite"] is False
+
+
+def test_search_and_detail_enqueue_missing_upload_dates(client, monkeypatch):
+    from app import repo
+    from app.config import get_settings
+    from app.db import Database
+    from app.index.date_fill import DateFiller
+
+    async def add():
+        db = Database(get_settings().db_path)
+        await db.connect()
+        await repo.save_expanded_video(
+            db,
+            repo.ExpandedVideo(
+                video_id="lazyfill0001",
+                title="Zebra upload date missing",
+                description="needs lazy date",
+            ),
+        )
+        await db.close()
+
+    import asyncio
+
+    asyncio.run(add())
+
+    queued: list[str] = []
+
+    def fake_enqueue(self, video_ids):
+        queued.extend(video_ids)
+        return len(video_ids)
+
+    monkeypatch.setattr(DateFiller, "enqueue", fake_enqueue)
+
+    search = client.post("/api/search", json={"q": "zebra upload"}).json()
+    assert search["count"] == 1
+    assert search["results"][0]["published_at"] is None
+    assert "lazyfill0001" in queued
+
+    queued.clear()
+    detail = client.get("/api/videos/lazyfill0001")
+    assert detail.status_code == 200
+    assert detail.json()["published_at"] is None
+    assert queued == ["lazyfill0001"]
+
+    # Dated rows never trigger date fill.
+    queued.clear()
+    from datetime import UTC, datetime
+
+    async def set_date():
+        db = Database(get_settings().db_path)
+        await db.connect()
+        from app import repo as repo_mod
+
+        await repo_mod.set_video_published_at_if_missing(
+            db, "lazyfill0001", datetime(2025, 2, 1, tzinfo=UTC)
+        )
+        await db.close()
+
+    asyncio.run(set_date())
+    client.get("/api/videos/lazyfill0001")
+    assert queued == []
+
+
+def test_refresh_all_option_is_wired_in_cli_and_api(client, monkeypatch):
+    from app.cli import build_parser
+
+    args = build_parser().parse_args(["refresh", "--all"])
+    assert args.all_channels is True
+
+    calls = []
+
+    async def fake_refresh(settings, db, store, embedder, **kwargs):
+        calls.append(kwargs)
+        return {"channels": 1, "new": 0, "all_channels": kwargs["all_channels"]}
+
+    monkeypatch.setattr("app.refresh.refresh_once", fake_refresh)
+    response = client.post("/api/jobs/refresh?all=true")
+    assert response.status_code == 200
+    assert response.json()["params"] == {"limit": None, "all_channels": True}
+
+    import time
+
+    deadline = time.time() + 2.0
+    snapshot = client.get("/api/jobs").json()
+    while snapshot["busy"] and time.time() < deadline:
+        time.sleep(0.02)
+        snapshot = client.get("/api/jobs").json()
+    assert calls and calls[0]["all_channels"] is True
+    assert calls[0]["limit"] is None

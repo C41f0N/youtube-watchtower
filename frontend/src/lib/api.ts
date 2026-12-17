@@ -96,11 +96,12 @@ export function cancelJob(
 
 export function startJob(
   name: JobName,
-  params: { pages?: number; batches?: number } = {},
+  params: { pages?: number; batches?: number; all?: boolean } = {},
 ): Promise<unknown> {
   const query = new URLSearchParams();
   if (name === "crawl") query.set("pages", String(params.pages ?? 20));
   if (name === "embed") query.set("batches", String(params.batches ?? 20));
+  if (name === "refresh" && params.all) query.set("all", "true");
   const suffix = query.toString() ? `?${query}` : "";
   return request(`/jobs/${name}${suffix}`, { method: "POST" });
 }

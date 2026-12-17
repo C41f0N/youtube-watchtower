@@ -21,6 +21,11 @@ dependencies = [
 
 [project.optional-dependencies]
 embed = [
+  "onnxruntime>=1.20",
+  "tokenizers>=0.20",
+  "huggingface-hub>=0.23",
+]
+embed-st = [
   "sentence-transformers>=3.0",
   "torch>=2.2",
 ]

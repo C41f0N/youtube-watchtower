@@ -30,8 +30,8 @@ module's docstring).
   Best-first frontier, topic-centroid relevance, hard drift gates, near-duplicate
   penalty, MMR diversification.
 - **Index** — title + hashtags + chapter titles + first description lines,
-  embedded with a multilingual model (512d). Descriptions are stored gzipped but
-  never embedded.
+  embedded with a multilingual model (512d, int8 ONNX by default). Descriptions
+  are stored gzipped but never embedded.
 - **Search** — dense vector + trigram lexical match, RRF fused, optional
   cross-encoder rerank, graph-boosted.
 
@@ -41,6 +41,8 @@ module's docstring).
 - Node 18+ (only to build the UI; `make ui` does it once)
 - Optional: `yt-dlp` on `PATH` for full channel back-catalogs
 - Optional: `pip install -e ".[embed]"` for real multilingual embeddings
+  (ONNX Runtime + int8 `gte-multilingual-base`, ~340 MB weights fetched on first
+  use; `.[embed-st]` keeps the legacy sentence-transformers/torch path)
 
 ## Quickstart
 
@@ -87,13 +89,23 @@ crawl after page one.
 ### With real multilingual embeddings (CPU)
 
 ```bash
-make install-all                       # sentence-transformers + torch
-export WATCHTOWER_EMBED_PROVIDER=sentence-transformers
-export WATCHTOWER_EMBED_MODEL=Alibaba-NLP/gte-multilingual-base
+make install-all                       # onnxruntime + tokenizers (no torch)
+export WATCHTOWER_EMBED_PROVIDER=onnx
+export WATCHTOWER_EMBED_MODEL=onnx-community/gte-multilingual-base
 make embed
 ```
 
-Optionally enable the cross-encoder reranker:
+That runs `gte-multilingual-base` as a 340 MB int8 ONNX graph, truncated to
+512d. On a 4-core CPU it loads in ~2 s, answers a query in ~30 ms and keeps the
+process around **0.7–0.9 GB RSS** (versus ~2.3 GB with fp32 torch and ~30–60 s
+first search). The weights download to the Hugging Face cache on first use.
+
+The legacy sentence-transformers path still works:
+`pip install -e ".[embed-st]"`, then
+`WATCHTOWER_EMBED_PROVIDER=sentence-transformers` and
+`WATCHTOWER_EMBED_MODEL=Alibaba-NLP/gte-multilingual-base`.
+
+Optionally enable the cross-encoder reranker (needs `.[embed-st]`):
 
 ```bash
 export WATCHTOWER_RERANK_PROVIDER=cross-encoder
@@ -137,7 +149,8 @@ network filesystem. WAL supports the CLI writing while the API reads.
 | `watchtower crawl --max-pages N` | run the frontier with a page budget |
 | `watchtower crawl --indefinite` | no page budget; keep running until stopped (waits when frontier is empty) |
 | `watchtower embed` | drain the embedding queue |
-| `watchtower refresh` | poll RSS for new uploads |
+| `watchtower refresh` | poll stale RSS channels for new uploads |
+| `watchtower refresh --all` | rehit every recorded channel now (ignore stale window/limit) |
 | `watchtower search "query" --debug` | hybrid search |
 | `watchtower backfill-lang` | guess `lang` for rows where it is null |
 | `watchtower stats` | counts, frontier, vector stats |
@@ -159,8 +172,11 @@ button; starting a second job of the same kind returns 409.
   hashtags/chapters, view count and a link to YouTube; `?v=<id>` in the URL makes
   the detail view deep-linkable and back-button friendly
 - per-result score breakdown: fused score, dense, trigram, rerank, graph
+- **lazy upload-date fill**: search hits and detail views with no date queue a
+  background InnerTube fetch; the response is immediate and the next view
+  shows the filled date (also usable by the recency filters)
 - live corpus counters (videos, expanded, frontier, vectors, queue)
-- pipeline buttons: crawl N pages, drain embed queue, poll RSS; crawl and embed run side by side (each kind disabled while it is running, each active job has its own **stop** button that cancels only that job and returns its frontier leases immediately)
+- pipeline buttons: crawl N pages, drain embed queue, poll RSS; crawl and embed run side by side (each kind disabled while it is running, each active job has its own **stop** button that cancels only that job and returns its frontier leases immediately); an **all channels** checkbox rehits every recorded channel in the RSS job
 - **crawl ETA**: a running crawl reports pages done / target, pages per minute, progress bar and ETA; a **∞ indefinite** toggle drops the page cap and shows the ETA to drain the current frontier instead (and keeps waiting when it empties)
 - "seed a crawl" form (channel id, `@handle`, or video id), with **Only this channel** for channel seeds — other channels' recommendation candidates are dropped before indexing or frontier admission
 
@@ -185,7 +201,7 @@ the same search.
 | `GET` | `/api/stats` | videos, edges, frontier, vector stats |
 | `POST` | `/api/jobs/crawl?pages=N` | start a crawl; `pages=0` = indefinite, no page cap (409 if a crawl is already running) |
 | `POST` | `/api/jobs/embed?batches=N` | drain the embed queue (runs alongside a crawl; 409 while an embed is already running) |
-| `POST` | `/api/jobs/refresh` | poll RSS now (runs alongside crawl/embed) |
+| `POST` | `/api/jobs/refresh?all=true` | poll RSS now (optionally every recorded channel, ignoring stale window/limit; runs alongside crawl/embed) |
 | `GET` | `/api/jobs` | `active` list + `current`/`last` + per-name `jobs`, incl. live crawl `progress` (pages, rate, ETA, frontier pending) |
 | `POST` | `/api/jobs/cancel?name=crawl` | stop that job (`name` optional; omitted stops every active job), release its frontier leases |
 | `GET` | `/api/stream/crawl` | SSE counters |
@@ -234,9 +250,11 @@ job start.
 
 ## Performance
 
-Embedding is the only meaningful CPU cost. With `gte-multilingual-base` at
-65-token inputs, expect **~8 CPU-hours per million videos** (roughly 30 docs/s
-on 32 cores, 2.5–3M/day).
+Embedding is the only meaningful CPU cost. The int8 ONNX embedder runs short
+queries in ~30 ms; title-only indexing averages a few docs/s per 4-core CPU
+depending on title language/length (the ONNX graph is padded per batch and
+longer CJK titles cost more). Re-embedding the whole corpus after a model swap
+is done by inserting all ids into `embed_queue` and running `watchtower embed`.
 
 Search is a dense scan plus an FTS5 lookup. With the `hashing` fallback at 129
 vectors a query takes ~1 ms; the scan is linear in corpus size.
@@ -250,7 +268,7 @@ Key knobs:
 | setting | default | why it matters |
 |---|---|---|
 | `DB_PATH` | `data/watchtower.db` | the one file everything lives in |
-| `EMBED_PROVIDER` | `hashing` | switch to `sentence-transformers` for real vectors |
+| `EMBED_PROVIDER` | `hashing` | switch to `onnx` for real vectors (`onnx-community/gte-multilingual-base` int8) |
 | `THETA_MIN` | `0.35` | **the most consequential setting** — drift gate |
 | `DEPTH_MAX` | `8` | crawl radius around seed |
 | `CHANNEL_CAP` | `0.25` | stops one channel swallowing a run |
@@ -297,6 +315,10 @@ run.sh          one-command bootstrap + serve
   least every 15 minutes.
 - `lang` comes from a dependency-free script/stopword guess, not fasttext.
   Swap in `lid.176` if you need accuracy on short Latin-script titles.
+- **Lazy dates**: title-only rows (RSS, yt-dlp backfills, related shelves) may
+  have no `published_at`; search/detail enqueue those ids for a shared-rate
+  InnerTube fill, updating both `videos` and `vectors.published_at`. Failures
+  are negatively cached briefly.
 - The vector scan is brute force. That is honest up to ~1M vectors; past that,
   replace `VectorStore.search` with an IVF/PQ index (the interface is one
   method).
@@ -311,4 +333,4 @@ make lint
 Tests cover scoring policy, text extraction, date parsing, RRF, InnerTube
 renderer shapes, the SQLite repo (dedupe, leases, durability, gzip/JSON
 round-trips), trigram scoring, the in-process vector store, and the HTTP
-surface. No network, no external services — 102 tests in under two seconds.
+surface. No network, no external services — 112 tests in under four seconds.

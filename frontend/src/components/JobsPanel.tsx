@@ -87,6 +87,7 @@ function CrawlProgressView({ progress }: { progress: Partial<CrawlProgress> }) {
 export default function JobsPanel({ jobs }: Props) {
   const [pages, setPages] = useState(20);
   const [indefinite, setIndefinite] = useState(false);
+  const [allChannels, setAllChannels] = useState(false);
   const queryClient = useQueryClient();
 
   const active = jobs?.active ?? (jobs?.current ? [jobs.current] : []);
@@ -104,7 +105,9 @@ export default function JobsPanel({ jobs }: Props) {
         name,
         name === "crawl"
           ? { pages: indefinite ? 0 : pages }
-          : { batches: 20 },
+          : name === "embed"
+            ? { batches: 20 }
+            : { all: allChannels },
       ),
     onSuccess: refresh,
   });
@@ -154,6 +157,19 @@ export default function JobsPanel({ jobs }: Props) {
           />
           <span className="font-mono text-neutral-300">∞</span>
           indefinite
+        </label>
+        <label
+          className="flex cursor-pointer items-center gap-1.5 text-[11px] text-neutral-400
+                     select-none"
+          title="RSS refresh: rehit every recorded channel now, ignoring the stale window and limit"
+        >
+          <input
+            type="checkbox"
+            checked={allChannels}
+            onChange={(event) => setAllChannels(event.target.checked)}
+            className="size-3 accent-accent"
+          />
+          all channels
         </label>
       </div>
 

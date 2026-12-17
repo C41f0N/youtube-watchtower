@@ -52,7 +52,7 @@ class CrossEncoderReranker:
         except ImportError as exc:  # pragma: no cover - optional dependency
             raise RuntimeError(
                 "sentence-transformers is not installed. "
-                "Install with: pip install '.[embed]'"
+                "Install with: pip install '.[embed-st]'"
             ) from exc
         self._model = CrossEncoder(self.model_name)
         return self._model

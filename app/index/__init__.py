@@ -1,6 +1,7 @@
 from app.index.embedder import (
     Embedder,
     HashingEmbedder,
+    OnnxEmbedder,
     SentenceTransformerEmbedder,
     cosine,
     ewma,
@@ -16,6 +17,7 @@ __all__ = [
     "Embedder",
     "HashingEmbedder",
     "NoopReranker",
+    "OnnxEmbedder",
     "SearchDebug",
     "SearchEngine",
     "SearchFilters",

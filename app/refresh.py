@@ -28,11 +28,15 @@ async def refresh_once(
     store: VectorStore,
     embedder: Embedder,
     *,
-    limit: int = 50,
+    limit: int | None = 50,
     stale_minutes: int = 15,
+    all_channels: bool = False,
 ) -> dict:
     channels = await repo.get_channels_for_refresh(
-        db, limit=limit, stale_minutes=stale_minutes
+        db,
+        limit=None if all_channels else limit,
+        stale_minutes=stale_minutes,
+        all_channels=all_channels,
     )
     if not channels:
         return {"channels": 0, "new": 0}
@@ -98,7 +102,7 @@ async def refresh_once(
     finally:
         await rss.close()
 
-    return {"channels": len(channels), "new": total_new}
+    return {"channels": len(channels), "new": total_new, "all_channels": all_channels}
 
 
 __all__ = ["refresh_once"]

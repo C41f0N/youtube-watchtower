@@ -121,6 +121,19 @@ def test_mmr_returns_everything_when_k_exceeds_size():
     assert picked == ["a"]
 
 
+def test_onnx_embedder_factory_is_lazy_and_names_model():
+    from app.index.embedder import OnnxEmbedder, get_embedder
+
+    embedder = get_embedder("onnx", dim=8, version=1)
+    assert isinstance(embedder, OnnxEmbedder)
+    assert embedder.name == "onnx:onnx-community/gte-multilingual-base"
+    assert embedder.dim == 8
+    assert embedder._session is None
+    assert embedder.embed_text_hash("title") != get_embedder(
+        "hashing", dim=8
+    ).embed_text_hash("title")
+
+
 def test_drift_gate_is_disabled_for_the_hashing_embedder():
     """The dev embedder has no semantic geometry, so the gate would reject
     everything after page one. It is switched off explicitly, not silently."""

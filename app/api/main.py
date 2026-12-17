@@ -103,10 +103,16 @@ def create_app() -> FastAPI:
             router=router,
             jobs=JobRunner(),
         )
+        from app.index.date_fill import DateFiller
+
+        date_filler = DateFiller(db, store, router)
+        state["date_filler"] = date_filler
+        date_filler.start()
         log.info("api ready (db=%s, vectors=%d)", settings.db_path, len(store._ids))
         try:
             yield
         finally:
+            await date_filler.close()
             await state["jobs"].shutdown()
             await router.close()
             await store.close()
@@ -190,6 +196,9 @@ def create_app() -> FastAPI:
             "count": len(hits),
             "results": [_hit_payload(hit) for hit in hits],
         }
+        missing_dates = [hit.video_id for hit in hits if hit.published_at is None]
+        if missing_dates:
+            state["date_filler"].enqueue(missing_dates)
         if debug_box is not None:
             payload["debug"] = {
                 "dense": debug_box.dense,
@@ -233,6 +242,8 @@ def create_app() -> FastAPI:
         row = await repo.get_video(state["db"], video_id)
         if row is None:
             raise HTTPException(status_code=404, detail="video not found")
+        if row.get("published_at") is None:
+            state["date_filler"].enqueue([video_id])
         text = build_indexed_text(
             row["title"], row.get("description"), channel_title=row.get("channel_title")
         )
@@ -407,19 +418,21 @@ def create_app() -> FastAPI:
         )
 
     @app.post("/api/jobs/refresh")
-    async def start_refresh():
+    async def start_refresh(all_channels: bool = Query(default=False, alias="all")):
         from app.refresh import refresh_once
 
+        limit = None if all_channels else 50
         return _start(
             "refresh",
-            {"limit": 50},
+            {"limit": limit, "all_channels": all_channels},
             lambda: refresh_once(
                 settings,
                 state["db"],
                 state["store"],
                 state["embedder"],
-                limit=50,
+                limit=limit,
                 stale_minutes=0,
+                all_channels=all_channels,
             ),
         )
 

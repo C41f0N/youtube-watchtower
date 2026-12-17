@@ -5,7 +5,7 @@ NPM ?= npm
 help:
 	@echo "make venv        create .venv and install core + dev deps"
 	@echo "make install     install core deps into the current interpreter"
-	@echo "make install-all install core + embedding deps (torch, ~2 GB)"
+	@echo "make install-all install core + ONNX embedding deps (~340 MB weights on first use)"
 	@echo "make init        apply the SQLite schema"
 	@echo "make ui          build the React UI into frontend/dist"
 	@echo "make dev-ui      run the Vite dev server on :5173 (proxies /api)"
@@ -15,7 +15,8 @@ help:
 	@echo "make seed        seed (KIND=channel|video VALUE=...)"
 	@echo "make crawl       crawl (PAGES=50)"
 	@echo "make embed       drain the embedding queue"
-	@echo "make refresh     poll RSS once"
+	@echo "make refresh     poll stale RSS channels once"
+	@echo "make refresh-all rehit every recorded channel now"
 	@echo "make stats       print counts"
 	@echo "make search Q='kant ethics'"
 
@@ -60,10 +61,13 @@ embed:
 refresh:
 	$(PY) -m app.cli refresh
 
+refresh-all:
+	$(PY) -m app.cli refresh --all
+
 stats:
 	$(PY) -m app.cli stats
 
 search:
 	$(PY) -m app.cli search "$(Q)"
 
-.PHONY: help venv install install-all init ui dev-ui test lint api seed crawl embed refresh stats search
+.PHONY: help venv install install-all init ui dev-ui test lint api seed crawl embed refresh refresh-all stats search

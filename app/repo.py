@@ -121,20 +121,28 @@ async def upsert_channel(
 
 
 async def get_channels_for_refresh(
-    db: Database, *, limit: int = 100, stale_minutes: int = 15
+    db: Database,
+    *,
+    limit: int | None = 100,
+    stale_minutes: int = 15,
+    all_channels: bool = False,
 ) -> list[dict]:
     cutoff = now_ts() - stale_minutes * 60
-    rows = await db.fetch(
-        """
+    conditions = ["channel_id IS NOT NULL"]
+    args: list = []
+    if not all_channels:
+        conditions.append("(last_rss_poll IS NULL OR last_rss_poll < ?)")
+        args.append(cutoff)
+    sql = f"""
         SELECT channel_id, name, rss_cursor, last_rss_poll
         FROM channels
-        WHERE channel_id IS NOT NULL
-          AND (last_rss_poll IS NULL OR last_rss_poll < ?)
+        WHERE {' AND '.join(conditions)}
         ORDER BY last_rss_poll IS NOT NULL, last_rss_poll ASC
-        LIMIT ?
-        """,
-        (cutoff, limit),
-    )
+    """
+    if limit is not None:
+        sql += " LIMIT ?"
+        args.append(limit)
+    rows = await db.fetch(sql, tuple(args))
     return decode_rows(rows)
 
 
@@ -356,6 +364,42 @@ async def set_video_lang(db: Database, video_id: str, lang: str | None) -> None:
         "UPDATE videos SET lang = COALESCE(?, lang) WHERE video_id = ?",
         (lang, video_id),
     )
+
+
+async def set_video_published_at_if_missing(
+    db: Database,
+    video_id: str,
+    published_at: datetime,
+    *,
+    published_approx: bool = False,
+) -> bool:
+    """Fill a missing upload date, mirroring it into the vector filter column.
+
+    Existing dates are never overwritten: lazy fill is a repair for title-only
+    rows from RSS / yt-dlp / related shelves, not a metadata refresh.
+    """
+    published_ts = to_ts(published_at)
+    if published_ts is None:
+        return False
+    async with db.transaction() as conn:
+        cursor = await conn.execute(
+            """
+            UPDATE videos
+            SET published_at = ?, published_approx = ?
+            WHERE video_id = ? AND published_at IS NULL
+            RETURNING video_id
+            """,
+            (published_ts, int(bool(published_approx)), video_id),
+        )
+        row = await cursor.fetchone()
+        await cursor.close()
+        if row is None:
+            return False
+        await conn.execute(
+            "UPDATE vectors SET published_at = ? WHERE video_id = ?",
+            (published_ts, video_id),
+        )
+    return True
 
 
 async def mark_embedded(
@@ -813,6 +857,7 @@ __all__ = [
     "save_indexed_video",
     "save_indexed_videos",
     "set_video_lang",
+    "set_video_published_at_if_missing",
     "update_index_fields",
     "update_seed_centroid",
     "upsert_channel",
