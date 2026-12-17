@@ -11,14 +11,10 @@ import { Loader2 } from "lucide-react";
 import {
   applyLayoutResult,
   buildLayoutRequest,
-  STATE_LABELS,
-  type GraphMode,
   type GraphModel,
   type LayoutResult,
   type VisibilityResult,
 } from "../lib/graph";
-import { formatDate } from "../lib/format";
-import type { GraphState } from "../lib/types";
 
 export type GraphCanvasHandle = {
   fit: () => void;
@@ -42,13 +38,6 @@ function fitView(sigma: Sigma): void {
   camera.setState({ x: 0.5, y: 0.5, angle: 0, ratio: 1 });
 }
 
-function stateColor(state: GraphState): string {
-  if (state === "expanded") return "text-emerald-300";
-  if (state === "queued") return "text-amber-300";
-  if (state === "rejected") return "text-red-300";
-  return "text-neutral-400";
-}
-
 function Tooltip({
   model,
   nodeId,
@@ -67,27 +56,10 @@ function Tooltip({
   const left = Math.max(8, Math.min(x + 16, Math.max(8, containerWidth - 292)));
   const top = Math.max(8, y + 14);
   const title =
-    kind === "video"
-      ? (attrs.title as string)
-      : ((attrs.fullLabel as string) ?? (attrs.label as string));
-  const state = attrs.state as GraphState | undefined;
-  const owner = attrs.seedId ? model.seedById.get(attrs.seedId as string) : null;
-  const reach = (attrs.reachSeedIds as string[] | undefined) ?? [];
-  const pairSeedIds =
-    reach.length >= 2
-      ? reach.filter((id) => model.data.seed_links.some((link) => link.a === id || link.b === id))
-      : [];
-  const channelLabel = attrs.channelLabel as string | undefined;
-  const channelKey = attrs.channelKey as string | undefined;
-  const videoCount =
-    kind === "channel"
-      ? (attrs.videoCount as number)
-      : kind === "channelHub"
-        ? (attrs.totalVideos as number)
-        : undefined;
+    (attrs.fullLabel as string) ?? (attrs.label as string);
   const channelVideos =
-    kind === "channel" && channelKey
-      ? model.videosByChannel.get(channelKey)?.length
+    kind === "channel" && attrs.channelKey
+      ? model.videosByChannel.get(attrs.channelKey as string)?.length
       : undefined;
 
   return (
@@ -99,40 +71,6 @@ function Tooltip({
       <p className="line-clamp-3 text-[12px] leading-snug font-medium text-neutral-100">
         {title}
       </p>
-      {kind === "video" && (
-        <>
-          <p className="mt-1 text-[11px] text-neutral-400">
-            {channelLabel ?? "unknown channel"}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-neutral-500">
-            {state && (
-              <span className={stateColor(state)}>{STATE_LABELS[state]}</span>
-            )}
-            {owner && (
-              <span className="flex items-center gap-1">
-                <span
-                  className="inline-block size-1.5 rounded-full"
-                  style={{
-                    backgroundColor: model.seedColors.get(owner.id) ?? "#94a3b8",
-                  }}
-                />
-                {owner.label}
-              </span>
-            )}
-            {attrs.seedId == null && <span>untracked</span>}
-            <span>{formatDate((attrs.publishedAt as string | null) ?? null)}</span>
-            {attrs.lang ? <span>{attrs.lang as string}</span> : null}
-          </div>
-          {pairSeedIds.length >= 2 && (
-            <p className="mt-1.5 text-[10px] text-accent/90">
-              reachable from {pairSeedIds.length} seeds
-            </p>
-          )}
-          <p className="mt-2 text-[10px] text-neutral-600">
-            click to open video details
-          </p>
-        </>
-      )}
       {kind === "seed" && (
         <>
           <p className="mt-1 font-mono text-[10px] break-all text-neutral-500">
@@ -145,16 +83,11 @@ function Tooltip({
           </div>
         </>
       )}
-      {(kind === "channel" || kind === "channelHub") && (
+      {kind === "channel" && (
         <>
           <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-neutral-500">
-            <span>
-              {channelVideos ?? videoCount ?? 0} videos
-              {kind === "channel" && videoCount !== channelVideos
-                ? ` · ${videoCount} now`
-                : ""}
-            </span>
-            {kind === "channel" && Boolean(attrs.mixedSeeds) && (
+            <span>{channelVideos ?? 0} videos</span>
+            {Boolean(attrs.mixedSeeds) && (
               <span className="text-accent/90">mixed seed territory</span>
             )}
           </div>
@@ -272,9 +205,6 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(
             return { ...data, color: "#f8fafc", opacity: 1, size: 2.2 };
           }
           return { ...data, color: "#cbd5e1", opacity: 0.9, size: 1.15 };
-        }
-        if (kind === "membership") {
-          return { ...data, opacity: active ? 0.08 : 0.55 };
         }
         if (kind === "root") {
           return { ...data, opacity: active ? 0.35 : 0.95 };
@@ -427,17 +357,11 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(
     });
   };
 
-  const kind = model.mode as GraphMode;
-
   return (
     <div className="relative h-full w-full" onMouseMove={handleMouseMove}>
       <div ref={containerRef} className="h-full w-full" />
       <div className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-1.5 rounded-full border border-white/10 bg-ink-950/80 px-2.5 py-1 font-mono text-[10px] text-neutral-500 backdrop-blur">
-        {kind === "channels"
-          ? "channel collapse"
-          : kind === "hubs"
-            ? "videos + channels"
-            : "video graph"}
+        channel collapse
         <span className="text-neutral-700">·</span>
         <span>scroll to zoom · drag to pan</span>
       </div>

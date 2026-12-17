@@ -38,8 +38,6 @@ export const SEED_COLORS = [
 
 export const UNTRACKED_COLOR = "#64748b";
 
-export type GraphMode = "videos" | "hubs" | "channels";
-
 export type Rect = { x: number; y: number; width: number; height: number };
 
 export type PairRef = { key: string; a: string; b: string };
@@ -72,7 +70,6 @@ export type LayoutResult = {
 export type GraphModel = {
   graph: Graph;
   data: GraphData;
-  mode: GraphMode;
   seedIndex: Map<string, number>;
   seedColors: Map<string, string>;
   seedById: Map<string, GraphSeed>;
@@ -197,7 +194,7 @@ function pairVideosFrom(
   return out;
 }
 
-export function buildGraphModel(data: GraphData, mode: GraphMode): GraphModel {
+export function buildGraphModel(data: GraphData): GraphModel {
   const seedIndex = new Map<string, number>();
   const seedColors = new Map<string, string>();
   const seedById = new Map<string, GraphSeed>();
@@ -282,129 +279,68 @@ export function buildGraphModel(data: GraphData, mode: GraphMode): GraphModel {
     });
   }
 
-  if (mode === "videos" || mode === "hubs") {
-    for (const node of data.nodes) {
-      const color = node.seed_id
-        ? (seedColors.get(node.seed_id) ?? UNTRACKED_COLOR)
-        : UNTRACKED_COLOR;
-      const size =
-        node.state === "expanded"
-          ? 6.2
-          : node.state === "rejected"
-            ? 3.8
-            : node.state === "untracked"
-              ? 4.6
-              : 4.4;
-      nodeRecords.push({
-        id: node.id,
-        attrs: {
-          kind: "video",
-          videoId: node.id,
-          title: node.title,
-          label: truncate(node.title, 70),
-          fullLabel: node.title,
-          channelKey: node.channel_key,
-          channelLabel: channelLabels.get(node.channel_key) ?? node.channel_title,
-          state: node.state,
-          seedId: node.seed_id,
-          reachSeedIds: node.reach_seed_ids,
-          publishedAt: node.published_at,
-          durationS: node.duration_s,
-          lang: node.lang,
-          isShort: node.is_short,
-          depth: node.depth,
-          isolated: isolatedVideos.has(node.id),
-          color,
-          size,
-          x: 0,
-          y: 0,
-        },
-      });
-    }
-    if (mode === "hubs") {
-      for (const [channelKey, videos] of videosByChannel) {
-        nodeRecords.push({
-          id: channelNodeId(channelKey),
-          attrs: {
-            kind: "channelHub",
-            channelKey,
-            channelLabel: channelLabels.get(channelKey) ?? "unknown channel",
-            label: truncate(channelLabels.get(channelKey) ?? "channel", 22),
-            fullLabel: channelLabels.get(channelKey) ?? "unknown channel",
-            color: "#94a3b8",
-            size: 9 + Math.min(9, Math.sqrt(videos.length) * 1.1),
-            totalVideos: videos.length,
-            isolated: false,
-            x: 0,
-            y: 0,
-          },
-        });
+  for (const [channelKey, videos] of videosByChannel) {
+    const seedCounts = new Map<string, number>();
+    const pairKeys = new Set<string>();
+    let hasVisibleOwner = false;
+    for (const video of videos) {
+      if (video.seed_id) {
+        seedCounts.set(video.seed_id, (seedCounts.get(video.seed_id) ?? 0) + 1);
+        hasVisibleOwner = true;
       }
-    }
-  } else {
-    for (const [channelKey, videos] of videosByChannel) {
-      const seedCounts = new Map<string, number>();
-      const pairKeys = new Set<string>();
-      let hasVisibleOwner = false;
-      for (const video of videos) {
-        if (video.seed_id) {
-          seedCounts.set(video.seed_id, (seedCounts.get(video.seed_id) ?? 0) + 1);
-          hasVisibleOwner = true;
-        }
-        if (video.reach_seed_ids.length >= 2) {
-          for (let i = 0; i < video.reach_seed_ids.length; i += 1) {
-            for (let j = i + 1; j < video.reach_seed_ids.length; j += 1) {
-              const key = pairKey(video.reach_seed_ids[i], video.reach_seed_ids[j]);
-              if (seedLinksByKey.has(key)) pairKeys.add(key);
-            }
+      if (video.reach_seed_ids.length >= 2) {
+        for (let i = 0; i < video.reach_seed_ids.length; i += 1) {
+          for (let j = i + 1; j < video.reach_seed_ids.length; j += 1) {
+            const key = pairKey(video.reach_seed_ids[i], video.reach_seed_ids[j]);
+            if (seedLinksByKey.has(key)) pairKeys.add(key);
           }
         }
       }
-      let dominantSeed: string | null = null;
-      let best = -1;
-      for (const [seedId, count] of seedCounts) {
-        const order = seedIndex.get(seedId) ?? Number.MAX_SAFE_INTEGER;
-        const bestOrder = dominantSeed
-          ? (seedIndex.get(dominantSeed) ?? Number.MAX_SAFE_INTEGER)
-          : Number.MAX_SAFE_INTEGER;
-        if (count > best || (count === best && order < bestOrder)) {
-          dominantSeed = seedId;
-          best = count;
-        }
-      }
-      const color = dominantSeed
-        ? (seedColors.get(dominantSeed) ?? UNTRACKED_COLOR)
-        : UNTRACKED_COLOR;
-      const ownerSeeds = [...seedCounts.keys()].sort(
-        (a, b) => (seedIndex.get(a) ?? 0) - (seedIndex.get(b) ?? 0),
-      );
-      const channelLabel = channelLabels.get(channelKey) ?? "unknown channel";
-      nodeRecords.push({
-        id: channelNodeId(channelKey),
-        attrs: {
-          kind: "channel",
-          channelKey,
-          channelLabel,
-          label: truncate(channelLabel, 26),
-          fullLabel: channelLabel,
-          videoIds: videos.map((video) => video.id),
-          videoCount: videos.length,
-          ownerSeeds,
-          mixedSeeds: ownerSeeds.length > 1,
-          reachPairKeys: [...pairKeys],
-          color,
-          size: 7 + Math.min(15, Math.sqrt(videos.length) * 1.6),
-          x: 0,
-          y: 0,
-          isolated: videos.every((video) => isolatedVideos.has(video.id)),
-          stateCounts: videos.reduce<Record<string, number>>((acc, video) => {
-            acc[video.state] = (acc[video.state] ?? 0) + 1;
-            return acc;
-          }, {}),
-          hasOwner: hasVisibleOwner,
-        },
-      });
     }
+    let dominantSeed: string | null = null;
+    let best = -1;
+    for (const [seedId, count] of seedCounts) {
+      const order = seedIndex.get(seedId) ?? Number.MAX_SAFE_INTEGER;
+      const bestOrder = dominantSeed
+        ? (seedIndex.get(dominantSeed) ?? Number.MAX_SAFE_INTEGER)
+        : Number.MAX_SAFE_INTEGER;
+      if (count > best || (count === best && order < bestOrder)) {
+        dominantSeed = seedId;
+        best = count;
+      }
+    }
+    const color = dominantSeed
+      ? (seedColors.get(dominantSeed) ?? UNTRACKED_COLOR)
+      : UNTRACKED_COLOR;
+    const ownerSeeds = [...seedCounts.keys()].sort(
+      (a, b) => (seedIndex.get(a) ?? 0) - (seedIndex.get(b) ?? 0),
+    );
+    const channelLabel = channelLabels.get(channelKey) ?? "unknown channel";
+    nodeRecords.push({
+      id: channelNodeId(channelKey),
+      attrs: {
+        kind: "channel",
+        channelKey,
+        channelLabel,
+        label: truncate(channelLabel, 26),
+        fullLabel: channelLabel,
+        videoIds: videos.map((video) => video.id),
+        videoCount: videos.length,
+        ownerSeeds,
+        mixedSeeds: ownerSeeds.length > 1,
+        reachPairKeys: [...pairKeys],
+        color,
+        size: 7 + Math.min(15, Math.sqrt(videos.length) * 1.6),
+        x: 0,
+        y: 0,
+        isolated: videos.every((video) => isolatedVideos.has(video.id)),
+        stateCounts: videos.reduce<Record<string, number>>((acc, video) => {
+          acc[video.state] = (acc[video.state] ?? 0) + 1;
+          return acc;
+        }, {}),
+        hasOwner: hasVisibleOwner,
+      },
+    });
   }
 
   const addEdge = (
@@ -427,104 +363,59 @@ export function buildGraphModel(data: GraphData, mode: GraphMode): GraphModel {
     });
   };
 
-  if (mode === "videos" || mode === "hubs") {
-    for (const edge of data.edges) {
-      if (!videoById.has(edge.from) || !videoById.has(edge.to)) continue;
+  const aggregate = new Map<string, { a: string; b: string; count: number }>();
+  for (const edge of data.edges) {
+    const from = videoById.get(edge.from);
+    const to = videoById.get(edge.to);
+    if (!from || !to) continue;
+    const a = from.channel_key < to.channel_key ? from.channel_key : to.channel_key;
+    const b = from.channel_key < to.channel_key ? to.channel_key : from.channel_key;
+    if (a === b) continue;
+    const key = `${a}|${b}`;
+    const item = aggregate.get(key);
+    if (item) item.count += 1;
+    else aggregate.set(key, { a, b, count: 1 });
+  }
+  for (const [key, item] of aggregate) {
+    addEdge(
+      `ch:${key}`,
+      channelNodeId(item.a),
+      channelNodeId(item.b),
+      "channel",
+      {
+        color: "#3b4a5f",
+        size: 0.45 + Math.min(1.4, Math.log1p(item.count) * 0.22),
+        channelA: item.a,
+        channelB: item.b,
+        count: item.count,
+      },
+      Math.min(4, 0.5 + Math.log1p(item.count)),
+      true,
+    );
+  }
+  for (const seed of data.seeds) {
+    const color = seedColors.get(seed.id) ?? SEED_COLORS[0];
+    const byChannel = new Map<string, string[]>();
+    for (const root of seed.roots) {
+      const video = videoById.get(root);
+      if (!video) continue;
+      let ids = byChannel.get(video.channel_key);
+      if (!ids) {
+        ids = [];
+        byChannel.set(video.channel_key, ids);
+      }
+      ids.push(root);
+    }
+    for (const [channelKey, videoIds] of byChannel) {
       addEdge(
-        `rel:${edge.from}>${edge.to}:${edge.source}`,
-        edge.from,
-        edge.to,
-        "related",
-        { color: "#3b4a5f", size: 0.55 },
-        1,
+        `root:${seed.id}>${channelKey}`,
+        seedNodeId(seed.id),
+        channelNodeId(channelKey),
+        "root",
+        { color, size: 0.7, seedId: seed.id, videoIds },
+        0.35,
         true,
       );
-    }
-    for (const seed of data.seeds) {
-      const color = seedColors.get(seed.id) ?? SEED_COLORS[0];
-      for (const root of seed.roots) {
-        if (!videoById.has(root)) continue;
-        addEdge(
-          `root:${seed.id}>${root}`,
-          seedNodeId(seed.id),
-          root,
-          "root",
-          { color, size: 0.7, seedId: seed.id },
-          0.35,
-          true,
-        );
-      }
-    }
-    if (mode === "hubs") {
-      for (const [channelKey, videos] of videosByChannel) {
-        for (const video of videos) {
-          addEdge(
-            `member:${channelKey}>${video.id}`,
-            channelNodeId(channelKey),
-            video.id,
-            "membership",
-            { color: "#4b5563", size: 0.3 },
-            0.12,
-            true,
-          );
-        }
-      }
-    }
-  } else {
-    const aggregate = new Map<string, { a: string; b: string; count: number }>();
-    for (const edge of data.edges) {
-      const from = videoById.get(edge.from);
-      const to = videoById.get(edge.to);
-      if (!from || !to) continue;
-      const a = from.channel_key < to.channel_key ? from.channel_key : to.channel_key;
-      const b = from.channel_key < to.channel_key ? to.channel_key : from.channel_key;
-      if (a === b) continue;
-      const key = `${a}|${b}`;
-      const item = aggregate.get(key);
-      if (item) item.count += 1;
-      else aggregate.set(key, { a, b, count: 1 });
-    }
-    for (const [key, item] of aggregate) {
-      addEdge(
-        `ch:${key}`,
-        channelNodeId(item.a),
-        channelNodeId(item.b),
-        "channel",
-        {
-          color: "#3b4a5f",
-          size: 0.45 + Math.min(1.4, Math.log1p(item.count) * 0.22),
-          channelA: item.a,
-          channelB: item.b,
-          count: item.count,
-        },
-        Math.min(4, 0.5 + Math.log1p(item.count)),
-        true,
-      );
-    }
-    for (const seed of data.seeds) {
-      const color = seedColors.get(seed.id) ?? SEED_COLORS[0];
-      const byChannel = new Map<string, string[]>();
-      for (const root of seed.roots) {
-        const video = videoById.get(root);
-        if (!video) continue;
-        let ids = byChannel.get(video.channel_key);
-        if (!ids) {
-          ids = [];
-          byChannel.set(video.channel_key, ids);
-        }
-        ids.push(root);
-      }
-      for (const [channelKey, videoIds] of byChannel) {
-        addEdge(
-          `root:${seed.id}>${channelKey}`,
-          seedNodeId(seed.id),
-          channelNodeId(channelKey),
-          "root",
-          { color, size: 0.7, seedId: seed.id, videoIds },
-          0.35,
-          true,
-        );
-      }
     }
   }
 
@@ -696,7 +587,6 @@ export function buildGraphModel(data: GraphData, mode: GraphMode): GraphModel {
   return {
     graph,
     data,
-    mode,
     seedIndex,
     seedColors,
     seedById,
@@ -824,93 +714,54 @@ export function computeVisibility(
     visibleSharedByPair.set(key, visibleShared);
   }
 
-  if (model.mode === "channels") {
-    for (const [channelKey, videos] of model.videosByChannel) {
-      let anyVisible = false;
-      let anyNonIsolated = false;
-      for (const video of videos) {
-        if (!visibleVideoIds.has(video.id)) continue;
-        anyVisible = true;
-        if (!model.isolatedVideos.has(video.id)) anyNonIsolated = true;
-      }
-      if (anyVisible && (!options.hideIsolated || anyNonIsolated)) {
-        visibleChannelKeys.add(channelKey);
-      }
+  for (const [channelKey, videos] of model.videosByChannel) {
+    let anyVisible = false;
+    let anyNonIsolated = false;
+    for (const video of videos) {
+      if (!visibleVideoIds.has(video.id)) continue;
+      anyVisible = true;
+      if (!model.isolatedVideos.has(video.id)) anyNonIsolated = true;
     }
-    const visibleChannelNodes = new Set<string>();
-    for (const key of visibleChannelKeys) {
-      visibleChannelNodes.add(channelNodeId(key));
+    if (anyVisible && (!options.hideIsolated || anyNonIsolated)) {
+      visibleChannelKeys.add(channelKey);
     }
-    model.graph.forEachNode((nodeId, attrs) => {
-      const kind = attrs.kind as string;
-      let visible = false;
-      if (kind === "seed") {
-        visible = visibleSeedIds.has(attrs.seedId as string);
-      } else if (kind === "channel") {
-        visible = visibleChannelNodes.has(nodeId);
-      }
-      if (!visible) hiddenNodes.add(nodeId);
-    });
-    model.graph.forEachEdge((edgeKey, attrs, source, target) => {
-      const kind = attrs.kind as string;
-      let visible = false;
-      if (kind === "seedlink") {
-        const key = attrs.pairKey as string;
-        visible =
-          options.showSeedLinks &&
-          visibleSeedIds.has(attrs.a as string) &&
-          visibleSeedIds.has(attrs.b as string) &&
-          (visibleSharedByPair.get(key)?.size ?? 0) > 0;
-      } else if (kind === "channel") {
-        visible = !hiddenNodes.has(source) && !hiddenNodes.has(target);
-      } else if (kind === "root") {
-        const videoIds = attrs.videoIds as string[];
-        visible =
-          visibleSeedIds.has(attrs.seedId as string) &&
-          videoIds.some((id) => visibleVideoIds.has(id)) &&
-          !hiddenNodes.has(source) &&
-          !hiddenNodes.has(target);
-      }
-      if (!visible) hiddenEdges.add(edgeKey);
-    });
-  } else {
-    const visibleHubChannels = new Set<string>();
-    for (const [channelKey, videos] of model.videosByChannel) {
-      if (videos.some((video) => visibleVideoIds.has(video.id))) {
-        visibleHubChannels.add(channelKey);
-      }
-    }
-    visibleChannelKeys.clear();
-    for (const key of visibleHubChannels) visibleChannelKeys.add(key);
-
-    model.graph.forEachNode((nodeId, attrs) => {
-      const kind = attrs.kind as string;
-      let visible = false;
-      if (kind === "video") {
-        visible = visibleVideoIds.has(nodeId);
-      } else if (kind === "seed") {
-        visible = visibleSeedIds.has(attrs.seedId as string);
-      } else if (kind === "channelHub") {
-        visible = visibleHubChannels.has(attrs.channelKey as string);
-      }
-      if (!visible) hiddenNodes.add(nodeId);
-    });
-    model.graph.forEachEdge((edgeKey, attrs, source, target) => {
-      const kind = attrs.kind as string;
-      let visible = false;
-      if (kind === "seedlink") {
-        const key = attrs.pairKey as string;
-        visible =
-          options.showSeedLinks &&
-          visibleSeedIds.has(attrs.a as string) &&
-          visibleSeedIds.has(attrs.b as string) &&
-          (visibleSharedByPair.get(key)?.size ?? 0) > 0;
-      } else {
-        visible = !hiddenNodes.has(source) && !hiddenNodes.has(target);
-      }
-      if (!visible) hiddenEdges.add(edgeKey);
-    });
   }
+  const visibleChannelNodes = new Set<string>();
+  for (const key of visibleChannelKeys) {
+    visibleChannelNodes.add(channelNodeId(key));
+  }
+  model.graph.forEachNode((nodeId, attrs) => {
+    const kind = attrs.kind as string;
+    let visible = false;
+    if (kind === "seed") {
+      visible = visibleSeedIds.has(attrs.seedId as string);
+    } else if (kind === "channel") {
+      visible = visibleChannelNodes.has(nodeId);
+    }
+    if (!visible) hiddenNodes.add(nodeId);
+  });
+  model.graph.forEachEdge((edgeKey, attrs, source, target) => {
+    const kind = attrs.kind as string;
+    let visible = false;
+    if (kind === "seedlink") {
+      const key = attrs.pairKey as string;
+      visible =
+        options.showSeedLinks &&
+        visibleSeedIds.has(attrs.a as string) &&
+        visibleSeedIds.has(attrs.b as string) &&
+        (visibleSharedByPair.get(key)?.size ?? 0) > 0;
+    } else if (kind === "channel") {
+      visible = !hiddenNodes.has(source) && !hiddenNodes.has(target);
+    } else if (kind === "root") {
+      const videoIds = attrs.videoIds as string[];
+      visible =
+        visibleSeedIds.has(attrs.seedId as string) &&
+        videoIds.some((id) => visibleVideoIds.has(id)) &&
+        !hiddenNodes.has(source) &&
+        !hiddenNodes.has(target);
+    }
+    if (!visible) hiddenEdges.add(edgeKey);
+  });
 
   const pairStats: VisiblePairStat[] = [];
   for (const link of model.seedLinksByKey.values()) {
@@ -931,16 +782,12 @@ export function computeVisibility(
     if (link) {
       activePair = { key: link.key, a: link.a, b: link.b };
       const shared = visibleSharedByPair.get(link.key) ?? new Set<string>();
-      if (model.mode === "channels") {
-        for (const videoId of shared) {
-          const video = model.videoById.get(videoId);
-          if (!video) continue;
-          if (visibleChannelKeys.has(video.channel_key)) {
-            highlightNodes.add(channelNodeId(video.channel_key));
-          }
+      for (const videoId of shared) {
+        const video = model.videoById.get(videoId);
+        if (!video) continue;
+        if (visibleChannelKeys.has(video.channel_key)) {
+          highlightNodes.add(channelNodeId(video.channel_key));
         }
-      } else {
-        for (const videoId of shared) highlightNodes.add(videoId);
       }
     }
   }

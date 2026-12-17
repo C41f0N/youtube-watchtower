@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Loader2,
@@ -15,35 +15,15 @@ import {
   pairKey,
   STATE_LABELS,
   truncateLabel,
-  type GraphMode,
   type PairRef,
 } from "../lib/graph";
 import { formatCount, formatDate } from "../lib/format";
-import type { GraphNode, GraphState, VideoDetail } from "../lib/types";
+import type { GraphNode, GraphState } from "../lib/types";
 import GraphCanvas, { type GraphCanvasHandle } from "./GraphCanvas";
 
 type Props = {
   onOpenVideo: (videoId: string) => void;
-  detail?: VideoDetail;
 };
-
-const MODES: Array<{ value: GraphMode; label: string; hint: string }> = [
-  {
-    value: "videos",
-    label: "Videos",
-    hint: "All indexed videos, seed root links and recommendation edges.",
-  },
-  {
-    value: "hubs",
-    label: "Videos + channels",
-    hint: "Videos plus a channel node connected to each of its videos.",
-  },
-  {
-    value: "channels",
-    label: "Channels only",
-    hint: "Collapse every channel to one node, aggregating all its videos.",
-  },
-];
 
 const STATE_DOT: Record<GraphState, string> = {
   expanded: "#34d399",
@@ -228,8 +208,7 @@ function SeedInspector({
   );
 }
 
-export default function GraphView({ onOpenVideo, detail }: Props) {
-  const [mode, setMode] = useState<GraphMode>("videos");
+export default function GraphView({ onOpenVideo }: Props) {
   const [hiddenSeeds, setHiddenSeeds] = useState<Set<string>>(new Set());
   const [hiddenStates, setHiddenStates] = useState<Set<GraphState>>(new Set());
   const [hideIsolated, setHideIsolated] = useState(false);
@@ -250,8 +229,8 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
 
   const data = graphQuery.data;
   const model = useMemo(
-    () => (data ? buildGraphModel(data, mode) : null),
-    [data, mode],
+    () => (data ? buildGraphModel(data) : null),
+    [data],
   );
   const visibility = useMemo(
     () =>
@@ -273,23 +252,6 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
       activePairKey,
     ],
   );
-
-  useEffect(() => {
-    setSelectedNodeId(null);
-    setSelectedChannelKey(null);
-    setSelectedSeedId(null);
-  }, [mode]);
-
-  useEffect(() => {
-    if (!model || !detail?.video_id || !detail.published_at) return;
-    if (model.mode === "channels") return;
-    if (!model.graph.hasNode(detail.video_id)) return;
-    model.graph.setNodeAttribute(
-      detail.video_id,
-      "publishedAt",
-      detail.published_at,
-    );
-  }, [detail?.video_id, detail?.published_at, model]);
 
   const duplicateLabels = useMemo(
     () => (data ? duplicateSeedLabels(data.seeds) : new Set<string>()),
@@ -330,14 +292,7 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
       }
       const attrs = model.graph.getNodeAttributes(nodeId) as Record<string, unknown>;
       const kind = attrs.kind as string;
-      if (kind === "video") {
-        setSelectedNodeId(nodeId);
-        setSelectedChannelKey(null);
-        setSelectedSeedId(null);
-        onOpenVideo(attrs.videoId as string);
-        return;
-      }
-      if (kind === "channel" || kind === "channelHub") {
+      if (kind === "channel") {
         setSelectedNodeId(nodeId);
         setSelectedChannelKey(attrs.channelKey as string);
         setSelectedSeedId(null);
@@ -349,7 +304,7 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
         setSelectedSeedId(attrs.seedId as string);
       }
     },
-    [model, onOpenVideo],
+    [model],
   );
 
   const channelVideos = useMemo(() => {
@@ -425,33 +380,13 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
   if (!model || !visibility || !data) return null;
 
   const totalVideos = data.stats.videos;
-  const visibleChannels =
-    mode === "channels" ? visibility.visibleChannelKeys.size : model.videosByChannel.size;
+  const visibleChannels = visibility.visibleChannelKeys.size;
   const inspectorOpen = selectedChannelKey !== null || selectedSeedId !== null;
 
   return (
     <section className="panel overflow-hidden">
       <div className="space-y-2.5 border-b border-white/8 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex gap-1 rounded-lg border border-white/10 bg-ink-950 p-0.5">
-            {MODES.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                title={item.hint}
-                aria-pressed={mode === item.value}
-                onClick={() => setMode(item.value)}
-                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
-                  mode === item.value
-                    ? "bg-white/10 text-neutral-100"
-                    : "text-neutral-500 hover:text-neutral-300"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
           <span className="font-mono text-[10px] text-neutral-500">
             {formatCount(visibility.visibleVideoCount)} / {formatCount(totalVideos)}{" "}
             videos
@@ -459,12 +394,8 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
             {formatCount(visibility.visibleNodeCount)} nodes
             <span className="text-neutral-700"> · </span>
             {formatCount(visibility.visibleEdgeCount)} edges
-            {mode === "channels" && (
-              <>
-                <span className="text-neutral-700"> · </span>
-                {formatCount(visibleChannels)} channels
-              </>
-            )}
+            <span className="text-neutral-700"> · </span>
+            {formatCount(visibleChannels)} channels
           </span>
 
           <div className="ml-auto flex items-center gap-1.5">
@@ -718,13 +649,6 @@ export default function GraphView({ onOpenVideo, detail }: Props) {
           />
         )}
 
-        {mode === "videos" && !layoutBusy && !inspectorOpen && (
-          <p className="pointer-events-none absolute right-3 bottom-3 z-10 max-w-xs text-right font-mono text-[10px] leading-relaxed text-neutral-600">
-            nodes color = seed origin · links = seed roots &amp; recs
-            <br />
-            click a video for details · click a seed to inspect
-          </p>
-        )}
       </div>
     </section>
   );

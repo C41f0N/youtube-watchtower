@@ -128,7 +128,6 @@ export default function App() {
           {query.view === "graph" ? (
             <GraphView
               onOpenVideo={(videoId) => setQuery({ ...query, v: videoId })}
-              detail={video.data}
             />
           ) : (
             <>
