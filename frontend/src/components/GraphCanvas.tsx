@@ -204,6 +204,10 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(
 
     const sigma = new Sigma(model.graph, container, {
       settings: {
+        // The graph mounts after an async fetch. On some browsers the effect
+        // can run before the panel has its final box, so let Sigma start at
+        // 1x1 and resize when the observer reports real dimensions.
+        allowInvalidContainer: true,
         renderLabels: true,
         renderEdgeLabels: false,
         labelRenderedSizeThreshold: 13,
@@ -319,6 +323,9 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) setContainerWidth(Math.round(entry.contentRect.width));
+      if (!container.isConnected || container.clientWidth === 0 || container.clientHeight === 0) {
+        return;
+      }
       sigma.resize();
     });
     resizeObserver.observe(container);
