@@ -186,6 +186,8 @@ const GraphCanvas = forwardRef<GraphCanvasHandle, Props>(function GraphCanvas(
           visibility: "visible" as const,
           opacity,
           size,
+          labelColor:
+            selectedRef.current === node || hovered ? "#ffffff" : "#e2e8f0",
           labelVisibility,
         };
       },
