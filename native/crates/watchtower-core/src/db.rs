@@ -12,10 +12,10 @@ pub struct Database {
     conn: Arc<Mutex<Connection>>,
 }
 
-pub const MIGRATION_001: &str = include_str!("../../../sql/sqlite/001_init.sql");
-pub const MIGRATION_002: &str = include_str!("../../../sql/sqlite/002_seed_channel_only.sql");
-pub const MIGRATION_003: &str = include_str!("../../../sql/sqlite/003_auto_crawl_state.sql");
-pub const MIGRATION_004: &str = include_str!("../../../sql/sqlite/004_pending_seed_options.sql");
+pub const MIGRATION_001: &str = include_str!("../../../../sql/sqlite/001_init.sql");
+pub const MIGRATION_002: &str = include_str!("../../../../sql/sqlite/002_seed_channel_only.sql");
+pub const MIGRATION_003: &str = include_str!("../../../../sql/sqlite/003_auto_crawl_state.sql");
+pub const MIGRATION_004: &str = include_str!("../../../../sql/sqlite/004_pending_seed_options.sql");
 
 impl Database {
     pub async fn connect(path: &str, busy_timeout_ms: u64) -> Result<Self> {

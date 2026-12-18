@@ -15,7 +15,12 @@ src-tauri/resources/ort/*.so
 src-tauri/resources/ort/*.so.*
 src-tauri/resources/ort/*.dylib
 src-tauri/resources/ort/*.dll
+native/resources/ort/*.so
+native/resources/ort/*.so.*
+native/resources/ort/*.dylib
+native/resources/ort/*.dll
 
 # Rust / Tauri generated artifacts
 /target/
+/native/target/
 /src-tauri/gen/schemas/
